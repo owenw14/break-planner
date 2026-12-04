@@ -236,9 +236,13 @@ const save=()=>{
       alert("The shared planner did not save. Your change remains only on this device.\n\n"+message);
       return false;
     }
-    if(data.updated_at!==stamp){
-      setCloudStatus("SAVE FAILED: Supabase did not confirm the new timestamp","err");
-      alert("Supabase did not confirm the save. Please check the table policy.");
+    // Supabase/PostgreSQL may return the same timestamp as +00:00 rather than JavaScript's Z suffix.
+    // A returned row with no error confirms the UPDATE; compare parsed times only as a sanity check.
+    const confirmedTime=new Date(data.updated_at).getTime();
+    const requestedTime=new Date(stamp).getTime();
+    if(!Number.isFinite(confirmedTime)||Math.abs(confirmedTime-requestedTime)>2000){
+      setCloudStatus("SAVE FAILED: Supabase returned an unexpected timestamp","err");
+      alert("Supabase returned an unexpected save timestamp. Please check the planners row.");
       return false;
     }
     lastAppliedAt=data.updated_at;
