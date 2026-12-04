@@ -20,7 +20,7 @@ header .sub{margin-top:4px;font-size:13px;opacity:.85}
 .hbtn:hover{background:rgba(255,255,255,.25)}
 .hbtn.primary{background:#fff;color:var(--brand);border-color:#fff;font-weight:600}
 .wrap{display:grid;grid-template-columns:1fr 270px;gap:20px;padding:0 28px 28px;margin-top:-44px}
-@media(max-width:960px){.wrap{grid-template-columns:1fr}.toolbar{position:static;margin-top:12px}}
+@media(max-width:960px){.wrap{grid-template-columns:1fr;margin-top:-30px;padding:0 12px 20px}.toolbar{position:static;margin-top:12px}.status-wrap{padding:10px 12px 42px}.side{order:-1}}
 .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow)}
 .cal{overflow-x:auto;overflow-y:hidden}
 .dow,.week{min-width:670px}
@@ -87,7 +87,8 @@ td.dcol{font-size:12px;font-weight:600;white-space:nowrap;padding-top:12px;width
 td input,td select{padding:6px 8px;font-size:12.5px}
 tr.hl td{background:#fff7e0}
 .hint{font-size:11.5px;color:var(--muted);margin-top:6px}
-.cloud-status{font-size:13px;font-weight:700;padding:10px 12px;border-radius:10px;background:#fff7d6;border:1px solid #e8cc62;color:#624b00;box-shadow:var(--shadow)}
+.status-wrap{padding:10px 28px 54px;background:linear-gradient(135deg,#20315f,#4b6cb7)}
+.cloud-status{display:block;width:100%;box-sizing:border-box;font-size:13px;font-weight:700;padding:10px 12px;border-radius:10px;background:#fff7d6;border:1px solid #e8cc62;color:#624b00;box-shadow:var(--shadow)}
 .cloud-status.ok{background:#e2f6e8;border-color:#78c88f;color:#155d2d}.cloud-status.err{background:#fde7e5;border-color:#e79b94;color:#982b22}
 @media print{header .toolbar,.side{display:none}.wrap{grid-template-columns:1fr;margin-top:0}header{padding-bottom:20px}}
 </style>
@@ -104,10 +105,10 @@ tr.hl td{background:#fff7e0}
   </div>
 </header>
 
+<div class="status-wrap"><div class="cloud-status" id="cloudStatus" aria-live="assertive">VERSION 4 · Connecting to shared planner…</div></div>
 <div class="wrap">
   <section class="card cal" id="cal"></section>
   <aside class="side">
-    <div class="cloud-status" id="cloudStatus" aria-live="assertive">Connecting to shared planner…</div>
     <div class="card panel"><h3>Overview</h3><div class="stats" id="stats"></div></div>
     <div class="card panel"><h3>Work</h3><div id="workList"></div><h3 style="margin-top:18px">Trips</h3><div id="tripList"></div>
       <button type="button" class="btn full" id="newTripBtn2">+ Add plan</button></div>
