@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head><meta name="ms-sp-authoring-source" content="agent"><style data-sp-site-theme>:root{--colorBrandBackground:#0078d4;--colorBrandBackgroundHover:#106ebe;--colorBrandBackground2:#eff6fc;--colorBrandForeground1:#0078d4;--colorNeutralForeground1:#323130;--colorNeutralForeground2:#605e5c;--colorNeutralForegroundOnBrand:#ffffff;--colorNeutralBackground1:#ffffff;--colorNeutralBackground2:#faf9f8;--colorNeutralStroke1:#d2d0ce;--fontFamily:'Segoe UI', 'Segoe UI Web (West European)', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif;}</style>
 <meta charset="UTF-8">
@@ -91,6 +91,47 @@ tr.hl td{background:#fff7e0}
 .status-row{display:flex;gap:10px;align-items:center}.cloud-status{display:block;flex:1;box-sizing:border-box;font-size:13px;font-weight:700;padding:10px 12px;border-radius:10px;background:#fff7d6;border:1px solid #e8cc62;color:#624b00;box-shadow:var(--shadow)}
 .presence{white-space:nowrap;padding:10px 12px;border-radius:10px;background:#fff;color:#155d2d;border:1px solid #78c88f;font-size:13px;font-weight:700;box-shadow:var(--shadow)}
 .cloud-status.ok{background:#e2f6e8;border-color:#78c88f;color:#155d2d}.cloud-status.err{background:#fde7e5;border-color:#e79b94;color:#982b22}
+
+/* iPhone / small-screen layout */
+@media (max-width:600px){
+  html{-webkit-text-size-adjust:100%;background:var(--bg)}
+  body{font-size:15px;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+  header{padding:calc(16px + env(safe-area-inset-top)) 14px 18px}
+  header h1{font-size:22px;line-height:1.15;overflow-wrap:anywhere}
+  header .sub{font-size:12px;line-height:1.4;margin-top:7px}
+  .toolbar{display:grid;grid-template-columns:1fr 1fr;position:static;right:auto;top:auto;margin-top:16px;gap:8px}
+  .hbtn{min-height:44px;padding:10px 8px;border-radius:12px;text-align:center;display:flex;align-items:center;justify-content:center;line-height:1.15}
+  .hbtn.primary{grid-column:1/-1}
+  .status-wrap{padding:10px 10px 38px}
+  .status-row{gap:8px}
+  .cloud-status,.presence{font-size:12px;padding:9px 10px}
+  .wrap{display:flex;flex-direction:column;margin-top:-28px;padding:0 10px 18px;gap:12px}
+  .side{order:-1;gap:12px}
+  .card{border-radius:12px;padding:13px;box-shadow:0 1px 2px rgba(22,33,58,.04),0 4px 14px rgba(22,33,58,.05)}
+  .card h2{font-size:12px;margin-bottom:10px}
+  .stats{grid-template-columns:1fr 1fr;gap:8px}
+  .stat{padding:9px 6px}.stat b{font-size:17px}.stat span{font-size:9px}
+  .lists{display:grid;grid-template-columns:1fr 1fr;gap:10px}.list{min-width:0}.list h3{margin:0 0 7px;font-size:11px}
+  .triprow{padding:9px 7px;font-size:12px}.triprow small{font-size:10px}
+  .full,.btn{min-height:44px}
+  input,select,textarea{font-size:16px;min-height:44px;border-radius:10px}
+  label{font-size:11px}
+  .cal{overflow-x:auto;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;border-radius:12px}
+  .month{min-width:650px;scroll-snap-align:start;padding:12px}
+  .month h2{position:sticky;left:0;display:inline-block;background:var(--card);z-index:3;padding-right:10px}
+  .week,.weekday{gap:3px}.day{min-height:74px;padding:5px;border-radius:8px}.daynum{font-size:10px}.pill{font-size:9px;padding:3px 4px;margin-top:3px}
+  dialog{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0;padding:0}
+  dialog::backdrop{background:rgba(22,33,58,.55)}
+  .dh{position:sticky;top:0;z-index:5;padding:14px 14px 10px;background:#fff}.dh h2{font-size:18px}
+  .db{padding:0 12px 110px;overflow-x:hidden}
+  .df{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 18px rgba(22,33,58,.10)}
+  .df>div{flex:1}.df .btn{min-height:46px}.df .danger{max-width:110px}
+  .g4,.g3{grid-template-columns:1fr!important;gap:8px}
+  table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;white-space:nowrap;margin-top:10px}
+  th,td{min-width:130px}td.dcol{min-width:95px}
+  .swatches{gap:10px}.sw{width:34px;height:34px}
+}
+
 @media print{header .toolbar,.side{display:none}.wrap{grid-template-columns:1fr;margin-top:0}header{padding-bottom:20px}}
 </style>
 </head>
@@ -107,7 +148,7 @@ tr.hl td{background:#fff7e0}
   </div>
 </header>
 
-<div class="status-wrap"><div class="status-row"><div class="cloud-status" id="cloudStatus" aria-live="assertive">Loading latest central version · build 10…</div><div class="presence" id="presence" title="Unique browsers active in the last 60 seconds">● <span id="presenceCount">1</span> online</div></div></div>
+<div class="status-wrap"><div class="status-row"><div class="cloud-status" id="cloudStatus" aria-live="assertive">Loading latest central version · mobile build 11…</div><div class="presence" id="presence" title="Unique browsers active in the last 60 seconds">● <span id="presenceCount">1</span> online</div></div></div>
 <div class="wrap">
   <section class="card cal" id="cal"></section>
   <aside class="side">
