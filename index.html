@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head><meta name="ms-sp-authoring-source" content="agent"><style data-sp-site-theme>:root{--colorBrandBackground:#0078d4;--colorBrandBackgroundHover:#106ebe;--colorBrandBackground2:#eff6fc;--colorBrandForeground1:#0078d4;--colorNeutralForeground1:#323130;--colorNeutralForeground2:#605e5c;--colorNeutralForegroundOnBrand:#ffffff;--colorNeutralBackground1:#ffffff;--colorNeutralBackground2:#faf9f8;--colorNeutralStroke1:#d2d0ce;--fontFamily:'Segoe UI', 'Segoe UI Web (West European)', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif;}</style>
 <meta charset="UTF-8">
@@ -107,7 +107,7 @@ tr.hl td{background:#fff7e0}
   </div>
 </header>
 
-<div class="status-wrap"><div class="status-row"><div class="cloud-status" id="cloudStatus" aria-live="assertive">Loading latest central version…</div><div class="presence" id="presence" title="Unique browsers active in the last 60 seconds">● <span id="presenceCount">1</span> online</div></div></div>
+<div class="status-wrap"><div class="status-row"><div class="cloud-status" id="cloudStatus" aria-live="assertive">Loading latest central version · build 10…</div><div class="presence" id="presence" title="Unique browsers active in the last 60 seconds">● <span id="presenceCount">1</span> online</div></div></div>
 <div class="wrap">
   <section class="card cal" id="cal"></section>
   <aside class="side">
@@ -311,9 +311,11 @@ async function initialiseCloud(){
     setCloudStatus("Latest central version loaded · revision "+currentRevision,"ok");startPolling();startHeartbeat();
   }catch(error){
     console.error(error);setCloudStatus("Load failed: "+error.message,"err");
-    alert("The shared planner could not load.\\n\\n"+error.message);
+    alert("The shared planner could not load.\n\n"+error.message);
   }
 }
+function tripsOn(k){return S.trips.filter(t=>k>=t.start&&k<=t.end)}
+function tripCategoryOn(k){return S.trips.some(t=>(t.category==="work"?"work":"trip")==="trip"&&k>=t.start&&k<=t.end)}
 function render(){
   const st=parse(S.start),en=parse(S.end);
   $("title").textContent=`Summer 2027 · ${fmt(S.start)} – ${fmt(S.end)} ${en.getFullYear()}`;
