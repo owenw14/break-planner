@@ -157,6 +157,8 @@ const PLANNER_ID="owen-break-2027";
 const CLOUD_READY=SUPABASE_URL.startsWith("https://")&&!SUPABASE_URL.includes("PASTE_")&&!SUPABASE_PUBLISHABLE_KEY.includes("PASTE_");
 const db=CLOUD_READY?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY):null;
 let remoteUpdate=false;
+let lastAppliedAt="";
+let saveQueue=Promise.resolve();
 const PALETTE=["#2f80ed","#27ae60","#e67e22","#eb5757","#d6336c","#9b51e0","#00a3a3","#f2b01e","#5d6d7e"];
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const $=id=>document.getElementById(id);
@@ -214,21 +216,27 @@ if(hadSaved){const i=S.trips.findIndex(x=>x.name==="Potential solo leg (TBC)"&&x
 function setCloudStatus(text,state=""){
   const el=$("cloudStatus");if(!el)return;el.textContent=text;el.className="cloud-status "+state;
 }
-const save=async()=>{
-  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
-  if(!db||remoteUpdate)return;
-  setCloudStatus("Saving shared changes…");
-  const {error}=await db.from("planners").upsert({id:PLANNER_ID,data:S,updated_at:new Date().toISOString()},{onConflict:"id"});
-  if(error){console.error(error);setCloudStatus("Cloud save failed – local copy retained","err");}
-  else setCloudStatus("Shared planner saved","ok");
+const save=()=>{
+  const snapshot=JSON.parse(JSON.stringify(S));
+  try{localStorage.setItem(KEY,JSON.stringify(snapshot))}catch(e){}
+  if(!db||remoteUpdate)return Promise.resolve(false);
+  saveQueue=saveQueue.then(async()=>{
+    const stamp=new Date().toISOString();
+    setCloudStatus("Saving shared changes…");
+    const {error}=await db.from("planners").upsert({id:PLANNER_ID,data:snapshot,updated_at:stamp},{onConflict:"id"});
+    if(error){console.error(error);setCloudStatus("Cloud save failed – local copy retained","err");return false;}
+    lastAppliedAt=stamp;
+    setCloudStatus("Shared planner saved","ok");return true;
+  });
+  return saveQueue;
 };
 async function initialiseCloud(){
   if(!db){setCloudStatus("Supabase setup required","err");return;}
   setCloudStatus("Loading shared planner…");
-  const {data,error}=await db.from("planners").select("data").eq("id",PLANNER_ID).maybeSingle();
+  const {data,error}=await db.from("planners").select("data,updated_at").eq("id",PLANNER_ID).maybeSingle();
   if(error){console.error(error);setCloudStatus("Cloud connection failed – using local copy","err");return;}
   if(data&&data.data&&Array.isArray(data.data.trips)){
-    S=data.data;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render();
+    S=data.data;lastAppliedAt=data.updated_at||"";try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render();
   }else{
     await save();
   }
@@ -236,6 +244,9 @@ async function initialiseCloud(){
   db.channel("planner-"+PLANNER_ID)
     .on("postgres_changes",{event:"UPDATE",schema:"public",table:"planners",filter:"id=eq."+PLANNER_ID},payload=>{
       if(!payload.new||!payload.new.data)return;
+      const incoming=payload.new.updated_at||"";
+      if(lastAppliedAt&&incoming<=lastAppliedAt)return;
+      lastAppliedAt=incoming;
       remoteUpdate=true;S=payload.new.data;
       try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
       render();remoteUpdate=false;setCloudStatus("Updated from another device","ok");
@@ -244,7 +255,7 @@ async function initialiseCloud(){
 if(migrated)save();
 
 function tripsOn(k){return S.trips.filter(t=>k>=t.start&&k<=t.end)}
-  function tripCategoryOn(k){return S.trips.some(t=>(t.category==="work"?"work":"trip")==="trip"&&k>=t.start&&k<=t.end)}
+function tripCategoryOn(k){return S.trips.some(t=>(t.category==="work"?"work":"trip")==="trip"&&k>=t.start&&k<=t.end)}
 
 function render(){
   const st=parse(S.start),en=parse(S.end);
@@ -367,9 +378,7 @@ $("cal").addEventListener("click",e=>{
 $("saveDatesBtn").addEventListener("click",async()=>{
   const s=$("startIn").value,e=$("endIn").value;
   if(!s||!e||s>e||diff(s,e)>366){alert("Start must be before end, within a year.");return}
-  S.start=s;S.end=e;
-  await save();
-  render();
+  S.start=s;S.end=e;await save();render();
 });
 $("resetBtn").addEventListener("click",()=>{if(confirm("Reset everything to the original plan? Your edits will be lost.")){S=seed();save();render()}});
 $("exportBtn").addEventListener("click",()=>{try{const blob=new Blob([JSON.stringify(S,null,1)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="break_planner_backup.json";a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){alert("Could not download the backup. Try opening this planner in a browser tab and click Export backup again.")}});
