@@ -105,7 +105,7 @@ tr.hl td{background:#fff7e0}
   </div>
 </header>
 
-<div class="status-wrap"><div class="cloud-status" id="cloudStatus" aria-live="assertive">VERSION 7 · Loading protected shared planner…</div></div>
+<div class="status-wrap"><div class="cloud-status" id="cloudStatus" aria-live="assertive">VERSION 8 · Loading protected shared planner…</div></div>
 <div class="wrap">
   <section class="card cal" id="cal"></section>
   <aside class="side">
@@ -271,8 +271,26 @@ async function initialiseCloud(){
   setEditingEnabled(false);
   if(!db){setCloudStatus("Supabase connection unavailable. Editing disabled.","err");return;}
   setCloudStatus("Loading latest shared planner…");
-  const {data,error}=await db.from("planners").select("data,revision,updated_at,updated_by").eq("id",PLANNER_ID).single();
-  if(error||!data){console.error(error);setCloudStatus("Could not load shared planner. Editing disabled.","err");return;}
+  let response;
+  try{
+    response=await Promise.race([
+      db.from("planners").select("data,revision,updated_at,updated_by").eq("id",PLANNER_ID).maybeSingle(),
+      new Promise((_,reject)=>setTimeout(()=>reject(new Error("Supabase did not respond within 12 seconds")),12000))
+    ]);
+  }catch(err){
+    console.error(err);setCloudStatus("Load failed: "+err.message,"err");
+    alert("The shared planner could not load.\n\n"+err.message+"\n\nCheck the Supabase table, SELECT policy, and project status.");return;
+  }
+  const {data,error}=response;
+  if(error||!data){
+    const message=error?.message||"No planner row was returned for "+PLANNER_ID;
+    console.error(error||message);setCloudStatus("Load failed: "+message,"err");
+    alert("The shared planner could not load.\n\n"+message);return;
+  }
+  if(!data.data||!Array.isArray(data.data.trips)||!Number.isFinite(Number(data.revision))){
+    setCloudStatus("Load failed: planner data or revision is invalid","err");
+    alert("Supabase returned the planner row, but its data or revision is invalid.");return;
+  }
   S=data.data;currentRevision=Number(data.revision);isReady=true;cacheCurrent();render();setEditingEnabled(true);
   setCloudStatus("Shared planner loaded · revision "+currentRevision,"ok");subscribeToChanges();
 }
