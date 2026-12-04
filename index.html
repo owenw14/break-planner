@@ -243,11 +243,10 @@ async function initialiseCloud(){
 if(migrated)save();
 
 function tripsOn(k){return S.trips.filter(t=>k>=t.start&&k<=t.end)}
-  function tripCategoryOn(k){return S.trips.some(t=>(t.category==="work"?"work":"trip")==="trip"&&k>=t.start&&k<=t.end)}
 
 function render(){
   const st=parse(S.start),en=parse(S.end);
-  $("title").textContent=`Summer 2027 · ${fmt(S.start)} – ${fmt(S.end)} ${en.getFullYear()}`;
+  $("title").textContent=`My Break · ${fmt(S.start)} – ${fmt(S.end)} ${en.getFullYear()}`;
   const total=diff(S.start,S.end)+1;
   $("subtitle").textContent=`${total} days · ${Math.ceil(total/7)} weeks · click a trip to edit it, or an empty day to start a new one`;
 
@@ -285,7 +284,7 @@ function render(){
   $("cal").innerHTML=h;
 
   let tripDays=0,booked=0,cost=0;
-  for(let i=0;i<total;i++){const k=iso(add(st,i));if(tripCategoryOn(k))tripDays++}
+  for(let i=0;i<total;i++){const k=iso(add(st,i));if(tripsOn(k).length)tripDays++}
   S.trips.forEach(t=>{cost+=parseFloat(t.cost)||0;Object.entries(t.days).forEach(([i,d])=>{if(+i<=diff(t.start,t.end)){cost+=parseFloat(d.cost)||0;if(d.booked==="Yes")booked++}})});
   $("stats").innerHTML=[[tripDays,"days travelling"],[total-tripDays,"days free"],[booked,"days booked"],["£"+cost.toLocaleString("en-GB"),"costs logged"]]
     .map(([v,l])=>`<div class="stat"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
