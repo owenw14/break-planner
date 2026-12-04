@@ -87,8 +87,8 @@ td.dcol{font-size:12px;font-weight:600;white-space:nowrap;padding-top:12px;width
 td input,td select{padding:6px 8px;font-size:12.5px}
 tr.hl td{background:#fff7e0}
 .hint{font-size:11.5px;color:var(--muted);margin-top:6px}
-.cloud-status{position:absolute;left:28px;bottom:18px;font-size:12px;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);color:#fff}
-.cloud-status.ok{background:rgba(39,174,96,.28)}.cloud-status.err{background:rgba(235,87,87,.3)}
+.cloud-status{font-size:13px;font-weight:700;padding:10px 12px;border-radius:10px;background:#fff7d6;border:1px solid #e8cc62;color:#624b00;box-shadow:var(--shadow)}
+.cloud-status.ok{background:#e2f6e8;border-color:#78c88f;color:#155d2d}.cloud-status.err{background:#fde7e5;border-color:#e79b94;color:#982b22}
 @media print{header .toolbar,.side{display:none}.wrap{grid-template-columns:1fr;margin-top:0}header{padding-bottom:20px}}
 </style>
 </head>
@@ -102,12 +102,12 @@ tr.hl td{background:#fff7e0}
     <label class="hbtn" style="margin:0;text-transform:none;letter-spacing:0;font-weight:400;color:#fff">Import<input type="file" id="importFile" accept=".json" hidden></label>
     <button type="button" class="hbtn" id="printBtn">Print</button>
   </div>
-  <div class="cloud-status" id="cloudStatus" aria-live="polite">Connecting to shared planner…</div>
 </header>
 
 <div class="wrap">
   <section class="card cal" id="cal"></section>
   <aside class="side">
+    <div class="cloud-status" id="cloudStatus" aria-live="assertive">Connecting to shared planner…</div>
     <div class="card panel"><h3>Overview</h3><div class="stats" id="stats"></div></div>
     <div class="card panel"><h3>Work</h3><div id="workList"></div><h3 style="margin-top:18px">Trips</h3><div id="tripList"></div>
       <button type="button" class="btn full" id="newTripBtn2">+ Add plan</button></div>
@@ -222,11 +222,27 @@ const save=()=>{
   if(!db||remoteUpdate)return Promise.resolve(false);
   saveQueue=saveQueue.then(async()=>{
     const stamp=new Date().toISOString();
-    setCloudStatus("Saving shared changes…");
-    const {error}=await db.from("planners").upsert({id:PLANNER_ID,data:snapshot,updated_at:stamp},{onConflict:"id"});
-    if(error){console.error(error);setCloudStatus("Cloud save failed – local copy retained","err");return false;}
-    lastAppliedAt=stamp;
-    setCloudStatus("Shared planner saved","ok");return true;
+    setCloudStatus("Saving to shared planner…");
+    const {data,error}=await db.from("planners")
+      .update({data:snapshot,updated_at:stamp})
+      .eq("id",PLANNER_ID)
+      .select("data,updated_at")
+      .maybeSingle();
+    if(error||!data){
+      const message=error?.message||"The planner row was not updated. Check the Supabase UPDATE policy.";
+      console.error(error||message);
+      setCloudStatus("SAVE FAILED: "+message,"err");
+      alert("The shared planner did not save. Your change remains only on this device.\n\n"+message);
+      return false;
+    }
+    if(data.updated_at!==stamp){
+      setCloudStatus("SAVE FAILED: Supabase did not confirm the new timestamp","err");
+      alert("Supabase did not confirm the save. Please check the table policy.");
+      return false;
+    }
+    lastAppliedAt=data.updated_at;
+    setCloudStatus("Saved to Supabase at "+new Date(data.updated_at).toLocaleTimeString("en-GB"),"ok");
+    return true;
   });
   return saveQueue;
 };
@@ -378,7 +394,11 @@ $("cal").addEventListener("click",e=>{
 $("saveDatesBtn").addEventListener("click",async()=>{
   const s=$("startIn").value,e=$("endIn").value;
   if(!s||!e||s>e||diff(s,e)>366){alert("Start must be before end, within a year.");return}
-  S.start=s;S.end=e;await save();render();
+  const previous=JSON.parse(JSON.stringify(S));
+  S.start=s;S.end=e;
+  const ok=await save();
+  if(!ok){S=previous;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+  render();
 });
 $("resetBtn").addEventListener("click",()=>{if(confirm("Reset everything to the original plan? Your edits will be lost.")){S=seed();save();render()}});
 $("exportBtn").addEventListener("click",()=>{try{const blob=new Blob([JSON.stringify(S,null,1)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="break_planner_backup.json";a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){alert("Could not download the backup. Try opening this planner in a browser tab and click Export backup again.")}});
