@@ -105,7 +105,7 @@ tr.hl td{background:#fff7e0}
   </div>
 </header>
 
-<div class="status-wrap"><div class="cloud-status" id="cloudStatus" aria-live="assertive">VERSION 4 · Connecting to shared planner…</div></div>
+<div class="status-wrap"><div class="cloud-status" id="cloudStatus" aria-live="assertive">VERSION 7 · Loading protected shared planner…</div></div>
 <div class="wrap">
   <section class="card cal" id="cal"></section>
   <aside class="side">
@@ -158,8 +158,10 @@ const PLANNER_ID="owen-break-2027";
 const CLOUD_READY=SUPABASE_URL.startsWith("https://")&&!SUPABASE_URL.includes("PASTE_")&&!SUPABASE_PUBLISHABLE_KEY.includes("PASTE_");
 const db=CLOUD_READY?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY):null;
 let remoteUpdate=false;
-let lastAppliedAt="";
-let saveQueue=Promise.resolve();
+let currentRevision=null;
+let isReady=false;
+const CLIENT_ID=sessionStorage.getItem("plannerClientId")||(crypto.randomUUID?crypto.randomUUID():"client-"+Date.now()+"-"+Math.random().toString(36).slice(2));
+sessionStorage.setItem("plannerClientId",CLIENT_ID);
 const PALETTE=["#2f80ed","#27ae60","#e67e22","#eb5757","#d6336c","#9b51e0","#00a3a3","#f2b01e","#5d6d7e"];
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const $=id=>document.getElementById(id);
@@ -217,67 +219,63 @@ if(hadSaved){const i=S.trips.findIndex(x=>x.name==="Potential solo leg (TBC)"&&x
 function setCloudStatus(text,state=""){
   const el=$("cloudStatus");if(!el)return;el.textContent=text;el.className="cloud-status "+state;
 }
-const save=()=>{
-  const snapshot=JSON.parse(JSON.stringify(S));
-  try{localStorage.setItem(KEY,JSON.stringify(snapshot))}catch(e){}
-  if(!db||remoteUpdate)return Promise.resolve(false);
-  saveQueue=saveQueue.then(async()=>{
-    const stamp=new Date().toISOString();
-    setCloudStatus("Saving to shared planner…");
-    const {data,error}=await db.from("planners")
-      .update({data:snapshot,updated_at:stamp})
-      .eq("id",PLANNER_ID)
-      .select("data,updated_at")
-      .maybeSingle();
-    if(error||!data){
-      const message=error?.message||"The planner row was not updated. Check the Supabase UPDATE policy.";
-      console.error(error||message);
-      setCloudStatus("SAVE FAILED: "+message,"err");
-      alert("The shared planner did not save. Your change remains only on this device.\n\n"+message);
-      return false;
-    }
-    // Supabase/PostgreSQL may return the same timestamp as +00:00 rather than JavaScript's Z suffix.
-    // A returned row with no error confirms the UPDATE; compare parsed times only as a sanity check.
-    const confirmedTime=new Date(data.updated_at).getTime();
-    const requestedTime=new Date(stamp).getTime();
-    if(!Number.isFinite(confirmedTime)||Math.abs(confirmedTime-requestedTime)>2000){
-      setCloudStatus("SAVE FAILED: Supabase returned an unexpected timestamp","err");
-      alert("Supabase returned an unexpected save timestamp. Please check the planners row.");
-      return false;
-    }
-    lastAppliedAt=data.updated_at;
-    setCloudStatus("Saved to Supabase at "+new Date(data.updated_at).toLocaleTimeString("en-GB"),"ok");
-    return true;
+function setEditingEnabled(enabled){
+  document.querySelectorAll("button,input,select,textarea").forEach(el=>{
+    if(el.id!=="exportBtn"&&el.id!=="printBtn")el.disabled=!enabled;
   });
-  return saveQueue;
-};
-async function initialiseCloud(){
-  if(!db){setCloudStatus("Supabase setup required","err");return;}
-  setCloudStatus("Loading shared planner…");
-  const {data,error}=await db.from("planners").select("data,updated_at").eq("id",PLANNER_ID).maybeSingle();
-  if(error){console.error(error);setCloudStatus("Cloud connection failed – using local copy","err");return;}
-  if(data&&data.data&&Array.isArray(data.data.trips)){
-    S=data.data;lastAppliedAt=data.updated_at||"";try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render();
-  }else{
-    await save();
+}
+function cacheCurrent(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+async function save(){
+  if(!db||!isReady||currentRevision===null){
+    setCloudStatus("Not saved: latest shared planner has not loaded","err");
+    alert("The latest shared planner has not loaded. Nothing was saved.");
+    return false;
   }
-  setCloudStatus("Shared planner connected","ok");
+  const snapshot=JSON.parse(JSON.stringify(S));
+  setEditingEnabled(false);setCloudStatus("Saving shared planner…");
+  const {data,error}=await db.rpc("save_planner_version",{
+    p_planner_id:PLANNER_ID,p_data:snapshot,p_expected_revision:currentRevision,p_client_id:CLIENT_ID
+  });
+  if(error){
+    console.error(error);setCloudStatus("Save failed: "+error.message,"err");setEditingEnabled(true);
+    alert("The shared planner did not save.\n\n"+error.message);return false;
+  }
+  const result=Array.isArray(data)?data[0]:data;
+  if(!result){setCloudStatus("Save failed: Supabase returned no result","err");setEditingEnabled(true);return false;}
+  if(result.conflict){
+    S=result.current_data;currentRevision=Number(result.new_revision);cacheCurrent();render();setEditingEnabled(true);
+    setCloudStatus("Newer version loaded · revision "+currentRevision,"err");
+    alert("A newer planner was saved from another page or device. Your outdated copy was not allowed to overwrite it. The latest version has now loaded.");
+    return false;
+  }
+  S=result.current_data;currentRevision=Number(result.new_revision);cacheCurrent();render();setEditingEnabled(true);
+  setCloudStatus("Saved · revision "+currentRevision+" · "+new Date(result.saved_at).toLocaleTimeString("en-GB"),"ok");
+  return true;
+}
+function subscribeToChanges(){
   db.channel("planner-"+PLANNER_ID)
     .on("postgres_changes",{event:"UPDATE",schema:"public",table:"planners",filter:"id=eq."+PLANNER_ID},payload=>{
-      if(!payload.new||!payload.new.data)return;
-      const incoming=payload.new.updated_at||"";
-      if(lastAppliedAt&&incoming<=lastAppliedAt)return;
-      lastAppliedAt=incoming;
-      remoteUpdate=true;S=payload.new.data;
-      try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
-      render();remoteUpdate=false;setCloudStatus("Updated from another device","ok");
-    }).subscribe(status=>{if(status==="CHANNEL_ERROR")setCloudStatus("Live updates disconnected","err")});
+      const incoming=payload.new;if(!incoming)return;
+      const rev=Number(incoming.revision);
+      if(!Number.isFinite(rev)||rev<=currentRevision)return;
+      S=incoming.data;currentRevision=rev;cacheCurrent();render();
+      setCloudStatus((incoming.updated_by===CLIENT_ID?"Your save synced":"Latest shared version loaded")+" · revision "+currentRevision,"ok");
+    })
+    .subscribe(status=>{
+      if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){
+        isReady=false;setEditingEnabled(false);setCloudStatus("Live connection lost. Refresh before editing.","err");
+      }
+    });
 }
-if(migrated)save();
-
-function tripsOn(k){return S.trips.filter(t=>k>=t.start&&k<=t.end)}
-function tripCategoryOn(k){return S.trips.some(t=>(t.category==="work"?"work":"trip")==="trip"&&k>=t.start&&k<=t.end)}
-
+async function initialiseCloud(){
+  setEditingEnabled(false);
+  if(!db){setCloudStatus("Supabase connection unavailable. Editing disabled.","err");return;}
+  setCloudStatus("Loading latest shared planner…");
+  const {data,error}=await db.from("planners").select("data,revision,updated_at,updated_by").eq("id",PLANNER_ID).single();
+  if(error||!data){console.error(error);setCloudStatus("Could not load shared planner. Editing disabled.","err");return;}
+  S=data.data;currentRevision=Number(data.revision);isReady=true;cacheCurrent();render();setEditingEnabled(true);
+  setCloudStatus("Shared planner loaded · revision "+currentRevision,"ok");subscribeToChanges();
+}
 function render(){
   const st=parse(S.start),en=parse(S.end);
   $("title").textContent=`Summer 2027 · ${fmt(S.start)} – ${fmt(S.end)} ${en.getFullYear()}`;
@@ -373,7 +371,7 @@ function openTrip(t,focusIdx){
   hlIdx=-1;drawRows()}));
 $("swatches").addEventListener("click",e=>{if(e.target.dataset.c){colour=e.target.dataset.c;drawSwatches()}});
 $("swatches").addEventListener("input",e=>{if(e.target.id==="cc"){colour=e.target.value;$("dHead").style.background=`linear-gradient(120deg,${colour},${tint(colour,.75)})`;document.querySelectorAll(".sw").forEach(s=>s.classList.remove("on"))}});
-$("frm").addEventListener("submit",e=>{
+$("frm").addEventListener("submit",async e=>{
   e.preventDefault();
   const s=$("tStart").value,en=$("tEnd").value,name=$("tName").value.trim();
   if(!name||!s||!en||en<s||diff(s,en)>=120){alert("Please give the plan a name and valid dates (max 120 days).");return}
@@ -383,10 +381,10 @@ $("frm").addEventListener("submit",e=>{
   const t={id:editing||uid(),name,category:$("tCategory").value,start:s,end:en,colour,notes:$("tNotes").value.trim(),cost:isFinite(c)&&c>=0?c:"",days:draftDays};
   if(editing)S.trips[S.trips.findIndex(x=>x.id===editing)]=t;else S.trips.push(t);
   if(s<S.start)S.start=s;if(en>S.end)S.end=en;
-  save();render();$("dlg").close();
+  const ok=await save();if(ok)$("dlg").close();
 });
 $("cancelBtn").addEventListener("click",()=>$("dlg").close());
-$("delBtn").addEventListener("click",()=>{if(editing&&confirm("Delete this plan and all its days?")){S.trips=S.trips.filter(t=>t.id!==editing);save();render();$("dlg").close()}});
+$("delBtn").addEventListener("click",async()=>{if(editing&&confirm("Delete this plan and all its days?")){const before=JSON.parse(JSON.stringify(S));S.trips=S.trips.filter(t=>t.id!==editing);const ok=await save();if(ok)$("dlg").close();else{S=before;render();}}});
 
 $("cal").addEventListener("click",e=>{
   const dn=e.target.closest("[data-trip]");
@@ -405,15 +403,15 @@ $("saveDatesBtn").addEventListener("click",async()=>{
   if(!ok){S=previous;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
   render();
 });
-$("resetBtn").addEventListener("click",()=>{if(confirm("Reset everything to the original plan? Your edits will be lost.")){S=seed();save();render()}});
+$("resetBtn").addEventListener("click",async()=>{if(confirm("Reset everything to the original plan? Your edits will be lost.")){const before=JSON.parse(JSON.stringify(S));S=seed();const ok=await save();if(!ok){S=before;render();}}});
 $("exportBtn").addEventListener("click",()=>{try{const blob=new Blob([JSON.stringify(S,null,1)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="break_planner_backup.json";a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){alert("Could not download the backup. Try opening this planner in a browser tab and click Export backup again.")}});
 $("importFile").addEventListener("change",ev=>{
   const f=ev.target.files[0];if(!f)return;const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.trips)||!d.start||!d.end)throw 0;S=d;save();render()}catch(err){alert("That file isn't a valid planner backup.")}};
+  r.onload=async()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.trips)||!d.start||!d.end)throw 0;const before=JSON.parse(JSON.stringify(S));S=d;const ok=await save();if(!ok){S=before;render();}}catch(err){alert("That file isn't a valid planner backup.")}};
   r.readAsText(f);ev.target.value="";
 });
 $("printBtn").addEventListener("click",()=>window.print());
-render();
+setEditingEnabled(false);
 initialiseCloud();
 })();
 </script>
